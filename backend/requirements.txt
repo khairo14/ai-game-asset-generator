@@ -1,0 +1,58 @@
+# Core FastAPI dependencies
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.4.2
+pydantic-settings==2.0.3
+
+# Database
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.23
+alembic==1.12.1
+
+# Redis
+redis==5.0.1
+celery==5.3.4
+
+# Object Storage
+minio==7.2.0
+
+# AI/ML dependencies
+torch==2.1.0
+torchvision==0.16.0
+transformers==4.35.0
+diffusers==0.23.0
+accelerate==0.24.0
+safetensors==0.4.0
+
+# Audio processing
+librosa==0.10.1
+soundfile==0.12.1
+
+# Image processing
+Pillow==10.1.0
+opencv-python==4.8.1.78
+
+# 3D processing
+trimesh==4.0.4
+pygltflib==1.16.1
+
+# HTTP client
+httpx==0.25.2
+
+# Development
+pytest==7.4.3
+pytest-asyncio==0.21.1
+black==23.11.0
+isort==5.12.0
+mypy==1.7.0
+
+# Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# Utilities
+python-dotenv==1.0.0
+typer==0.9.0
+rich==13.7.0
+tenacity==8.2.3

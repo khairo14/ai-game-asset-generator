@@ -1,0 +1,81 @@
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Build outputs
+/frontend/dist
+/backend/build
+*.egg-info/
+build/
+dist/
+
+# Database
+*.db
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# AI Models (too large for git)
+/models/*.bin
+/models/*.safetensors
+/models/*.ckpt
+/models/*.pth
+
+# Generated assets
+/generated_assets/*
+!/generated_assets/.gitkeep
+
+# Docker volumes
+postgres_data/
+redis_data/
+minio_data/
+
+# Python
+backend/ai_asset_env/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# AI model cache and temporary files
+backend/models/
+backend/temp/
+backend/cache/
+
+# Frontend
+/frontend/.pnpm-debug.log*
+/frontend/.yarn-debug.log*
+/frontend/.yarn-error.log*
