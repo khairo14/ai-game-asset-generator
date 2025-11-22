@@ -1,9 +1,22 @@
 import { useState } from 'react'
 import { Wand2, Image, Music, Box, Settings, Download, Eye, Loader2 } from 'lucide-react'
 import { AssetType } from '@/types/api'
+import { generationApi } from '@/lib/api'
+import { useTheme } from '@/contexts/ThemeContext'
+import { toast } from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 
 type GenerationStep = 'select' | 'configure' | 'generate' | 'result'
+
+interface GenerationJob {
+  job_id: string
+  status: string
+  progress: number
+  message?: string
+  result_url?: string
+  asset_type: AssetType
+  prompt: string
+}
 
 const assetTypes = [
   {
@@ -30,10 +43,13 @@ const assetTypes = [
 ]
 
 export function GeneratePage() {
+  const { theme } = useTheme()
   const [currentStep, setCurrentStep] = useState<GenerationStep>('select')
   const [selectedType, setSelectedType] = useState<AssetType | null>(null)
   const [prompt, setPrompt] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
+  const [currentJob, setCurrentJob] = useState<GenerationJob | null>(null)
+  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null)
 
   const handleTypeSelect = (type: AssetType) => {
     setSelectedType(type)
@@ -46,17 +62,128 @@ export function GeneratePage() {
     setIsGenerating(true)
     setCurrentStep('generate')
 
-    // TODO: Implement actual API call
-    setTimeout(() => {
+    try {
+      let response
+
+      // Call appropriate API endpoint based on asset type
+      switch (selectedType) {
+        case AssetType.IMAGE:
+          response = await generationApi.generateImage({
+            prompt: prompt.trim(),
+            type: AssetType.IMAGE
+          })
+          break
+        case AssetType.AUDIO:
+          response = await generationApi.generateAudio({
+            prompt: prompt.trim(),
+            type: AssetType.AUDIO
+          })
+          break
+        case AssetType.THREE_D_MODEL:
+          response = await generationApi.generate3DModel({
+            prompt: prompt.trim(),
+            type: AssetType.THREE_D_MODEL
+          })
+          break
+        default:
+          throw new Error('Unsupported asset type')
+      }
+
+      // Create job tracking object
+      const job: GenerationJob = {
+        job_id: response.data.job_id,
+        status: response.data.status,
+        progress: 0,
+        message: response.data.message,
+        asset_type: selectedType,
+        prompt: prompt
+      }
+
+      setCurrentJob(job)
+      toast.success(`${getAssetTypeName(selectedType)} generation started!`)
+
+      // Start polling for job status
+      startJobPolling(response.data.job_id)
+
+    } catch (error: any) {
+      console.error('Failed to start generation:', error)
+      toast.error(error.response?.data?.detail || 'Failed to start generation')
       setIsGenerating(false)
-      setCurrentStep('result')
-    }, 3000)
+      setCurrentStep('configure')
+    }
+  }
+
+  const startJobPolling = (jobId: string) => {
+    const poll = async () => {
+      try {
+        const statusResponse = await generationApi.getJobStatus(jobId)
+        const status = statusResponse.data
+
+        setCurrentJob(prev => prev ? {
+          ...prev,
+          status: status.status,
+          progress: status.progress,
+          message: status.message,
+          result_url: status.result_url
+        } : null)
+
+        if (status.status === 'completed') {
+          setIsGenerating(false)
+          setCurrentStep('result')
+          toast.success('Generation completed!')
+          if (pollingInterval) {
+            clearInterval(pollingInterval)
+            setPollingInterval(null)
+          }
+        } else if (status.status === 'failed') {
+          setIsGenerating(false)
+          setCurrentStep('configure')
+          toast.error('Generation failed')
+          if (pollingInterval) {
+            clearInterval(pollingInterval)
+            setPollingInterval(null)
+          }
+        }
+      } catch (error) {
+        console.error('Failed to check job status:', error)
+      }
+    }
+
+    // Poll every 2 seconds
+    const interval = setInterval(poll, 2000)
+    setPollingInterval(interval)
+
+    // Initial poll
+    poll()
+  }
+
+  const getAssetTypeName = (type: AssetType): string => {
+    switch (type) {
+      case AssetType.IMAGE: return 'Image'
+      case AssetType.AUDIO: return 'Audio'
+      case AssetType.THREE_D_MODEL: return '3D Model'
+      default: return 'Asset'
+    }
+  }
+
+  const getAssetTypeEmoji = (type: AssetType): string => {
+    switch (type) {
+      case AssetType.IMAGE: return '🖼️'
+      case AssetType.AUDIO: return '🎵'
+      case AssetType.THREE_D_MODEL: return '🎲'
+      default: return '⚡'
+    }
   }
 
   const resetGeneration = () => {
+    if (pollingInterval) {
+      clearInterval(pollingInterval)
+      setPollingInterval(null)
+    }
     setCurrentStep('select')
     setSelectedType(null)
     setPrompt('')
+    setCurrentJob(null)
     setIsGenerating(false)
   }
 
@@ -265,33 +392,59 @@ export function GeneratePage() {
         )}
 
         {/* Step 3: Generating */}
-        {currentStep === 'generate' && (
+        {currentStep === 'generate' && currentJob && (
           <div className="text-center py-12">
             <div className="flex items-center justify-center mb-6">
               <Loader2 className="h-12 w-12 text-primary-600 animate-spin" />
             </div>
-            <h2 className="text-2xl font-bold mb-4">Generating Your Asset</h2>
-            <p className="text-lg text-secondary-600 dark:text-secondary-400 mb-8">
-              AI is creating your {assetTypes.find(a => a.type === selectedType)?.title.toLowerCase()}...
+            <h2 className="text-2xl font-bold mb-4">
+              {getAssetTypeEmoji(currentJob.asset_type)} Generating Your {getAssetTypeName(currentJob.asset_type)}
+            </h2>
+            <p className="text-lg text-secondary-600 dark:text-secondary-400 mb-2">
+              {currentJob.message || `AI is creating your ${assetTypes.find(a => a.type === selectedType)?.title.toLowerCase()}...`}
             </p>
-            <div className="max-w-md mx-auto bg-secondary-200 rounded-full h-2">
-              <div className="bg-primary-600 h-2 rounded-full animate-pulse" style={{ width: '60%' }}></div>
+            <p className="text-sm text-secondary-500 dark:text-secondary-400 mb-8">
+              Job ID: {currentJob.job_id}
+            </p>
+
+            {/* Progress Bar */}
+            <div className="max-w-md mx-auto mb-4">
+              <div className="flex justify-between text-sm text-secondary-600 dark:text-secondary-400 mb-2">
+                <span>Progress</span>
+                <span>{currentJob.progress}%</span>
+              </div>
+              <div className="bg-secondary-200 dark:bg-secondary-700 rounded-full h-3">
+                <div
+                  className="bg-gradient-to-r from-primary-500 to-primary-600 h-3 rounded-full transition-all duration-500 ease-out"
+                  style={{ width: `${currentJob.progress}%` }}
+                ></div>
+              </div>
             </div>
-            <p className="text-sm text-secondary-500 dark:text-secondary-400 mt-4">This usually takes 10-30 seconds</p>
+
+            <p className="text-sm text-secondary-500 dark:text-secondary-400">
+              Status: <span className="capitalize font-medium">{currentJob.status}</span>
+            </p>
           </div>
         )}
 
         {/* Step 4: Result */}
-        {currentStep === 'result' && (
+        {currentStep === 'result' && currentJob && (
           <div className="text-center space-y-6">
-            <h2 className="text-2xl font-bold">Asset Generated Successfully!</h2>
+            <h2 className="text-2xl font-bold">
+              {getAssetTypeEmoji(currentJob.asset_type)} {getAssetTypeName(currentJob.asset_type)} Generated Successfully!
+            </h2>
 
             {/* Preview Area */}
-            <div className="card p-8 bg-secondary-50">
-              <div className="w-64 h-64 mx-auto bg-white border-2 border-dashed border-secondary-300 rounded-lg flex items-center justify-center">
+            <div className={`card p-8 ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-50'}`}>
+              <div className="w-64 h-64 mx-auto bg-white dark:bg-gray-700 border-2 border-dashed border-secondary-300 dark:border-secondary-600 rounded-lg flex items-center justify-center">
                 <div className="text-center">
-                  <Image className="h-12 w-12 text-secondary-400 dark:text-secondary-500 mx-auto mb-2" />
-                  <p className="text-secondary-500">Generated Asset Preview</p>
+                  {currentJob.asset_type === AssetType.IMAGE && <Image className="h-12 w-12 text-secondary-400 dark:text-secondary-500 mx-auto mb-2" />}
+                  {currentJob.asset_type === AssetType.AUDIO && <Music className="h-12 w-12 text-secondary-400 dark:text-secondary-500 mx-auto mb-2" />}
+                  {currentJob.asset_type === AssetType.THREE_D_MODEL && <Box className="h-12 w-12 text-secondary-400 dark:text-secondary-500 mx-auto mb-2" />}
+                  <p className="text-secondary-500 dark:text-secondary-400">Generated Asset Preview</p>
+                  {currentJob.result_url && (
+                    <p className="text-xs text-green-600 dark:text-green-400 mt-2">Ready for download</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -301,27 +454,34 @@ export function GeneratePage() {
               <div className="card p-4">
                 <h4 className="font-medium mb-2">Asset Info</h4>
                 <div className="text-sm text-secondary-600 dark:text-secondary-400 space-y-1">
-                  <p>Type: {selectedType}</p>
-                  <p>Size: 512x512</p>
-                  <p>Format: PNG</p>
-                  <p>Created: Just now</p>
+                  <p>Type: {getAssetTypeName(currentJob.asset_type)}</p>
+                  <p>Job ID: {currentJob.job_id}</p>
+                  <p>Status: <span className="capitalize text-green-600">{currentJob.status}</span></p>
+                  {currentJob.result_url && <p>File: {currentJob.result_url.split('/').pop()}</p>}
                 </div>
               </div>
               <div className="card p-4">
                 <h4 className="font-medium mb-2">Prompt Used</h4>
-                <p className="text-sm text-secondary-600">{prompt}</p>
+                <p className="text-sm text-secondary-600 dark:text-secondary-400">{currentJob.prompt}</p>
               </div>
             </div>
 
             {/* Actions */}
             <div className="flex gap-4 justify-center">
-              <button className="btn-primary px-6 py-3">
-                <Download className="h-4 w-4 mr-2" />
-                Download Asset
-              </button>
+              {currentJob.result_url ? (
+                <button className="btn-primary px-6 py-3">
+                  <Download className="h-4 w-4 mr-2" />
+                  Download {getAssetTypeName(currentJob.asset_type)}
+                </button>
+              ) : (
+                <button className="btn-secondary px-6 py-3" disabled>
+                  <Download className="h-4 w-4 mr-2" />
+                  Processing...
+                </button>
+              )}
               <button className="btn-secondary px-6 py-3">
                 <Eye className="h-4 w-4 mr-2" />
-                View Full Size
+                View Details
               </button>
               <button
                 onClick={resetGeneration}

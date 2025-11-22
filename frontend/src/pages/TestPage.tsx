@@ -15,11 +15,12 @@ interface Job {
 export default function TestPage() {
   const { theme } = useTheme();
   const [prompt, setPrompt] = useState('');
+  const [selectedAssetType, setSelectedAssetType] = useState<AssetType>(AssetType.IMAGE);
   const [loading, setLoading] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [pollingJobs, setPollingJobs] = useState<Set<string>>(new Set());
 
-  const handleGenerateImage = async () => {
+  const handleGenerate = async () => {
     if (!prompt.trim()) {
       toast.error('Please enter a prompt');
       return;
@@ -27,10 +28,33 @@ export default function TestPage() {
 
     setLoading(true);
     try {
-      const response = await generationApi.generateImage({
-        prompt: prompt.trim(),
-        type: AssetType.IMAGE
-      });
+      let response;
+
+      switch (selectedAssetType) {
+        case AssetType.IMAGE:
+          response = await generationApi.generateImage({
+            prompt: prompt.trim(),
+            type: AssetType.IMAGE
+          });
+          toast.success('Image generation started!');
+          break;
+        case AssetType.AUDIO:
+          response = await generationApi.generateAudio({
+            prompt: prompt.trim(),
+            type: AssetType.AUDIO
+          });
+          toast.success('Audio generation started!');
+          break;
+        case AssetType.THREE_D_MODEL:
+          response = await generationApi.generate3DModel({
+            prompt: prompt.trim(),
+            type: AssetType.THREE_D_MODEL
+          });
+          toast.success('3D model generation started!');
+          break;
+        default:
+          throw new Error('Unsupported asset type');
+      }
 
       const newJob: Job = {
         job_id: response.data.job_id,
@@ -40,7 +64,6 @@ export default function TestPage() {
       };
 
       setJobs(prev => [newJob, ...prev]);
-      toast.success('Image generation started!');
 
       // Start polling for this job
       startPolling(response.data.job_id);
@@ -106,6 +129,13 @@ export default function TestPage() {
     setTimeout(pollJob, 1000);
   };
 
+  const getAssetTypeEmoji = (message: string) => {
+    if (message?.includes('Image') || message?.includes('image')) return '🖼️';
+    if (message?.includes('Audio') || message?.includes('audio')) return '🎵';
+    if (message?.includes('3D') || message?.includes('model')) return '🎲';
+    return '⚡';
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'text-green-400';
@@ -163,7 +193,7 @@ export default function TestPage() {
             </div>
 
             <button
-              onClick={handleGenerateImage}
+              onClick={handleGenerate}
               disabled={loading || !prompt.trim()}
               className={`w-full py-3 px-6 rounded-lg font-medium transition-all duration-200 ${
                 loading || !prompt.trim()
@@ -171,7 +201,7 @@ export default function TestPage() {
                   : 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 transform hover:scale-[1.02]'
               } text-white`}
             >
-              {loading ? 'Starting Generation...' : 'Generate Image'}
+              {loading ? `Starting ${selectedAssetType} Generation...` : `Generate ${selectedAssetType}`}
             </button>
           </div>
         </div>
@@ -213,7 +243,7 @@ export default function TestPage() {
 
                   {job.message && (
                     <p className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>
-                      {job.message}
+                      {getAssetTypeEmoji(job.message)} {job.message}
                     </p>
                   )}
 
