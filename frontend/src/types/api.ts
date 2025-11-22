@@ -51,6 +51,9 @@ export interface JobStatus {
   status: string
   progress: number
   message?: string
+  result_url?: string
   asset_id?: string
   error_message?: string
+  created_at?: string
+  completed_at?: string
 }
